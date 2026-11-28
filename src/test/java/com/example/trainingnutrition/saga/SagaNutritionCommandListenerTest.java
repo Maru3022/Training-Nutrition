@@ -17,6 +17,8 @@ import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -80,5 +82,55 @@ class SagaNutritionCommandListenerTest {
         assertEquals("SUCCESS", response.getStatus());
         assertEquals(command.getCommandId(), response.getCommandId());
         assertEquals(Map.of("profileId", 42L, "created", true), response.getData());
+    }
+
+    @Test
+    void temporalCompensationDeletesOnlyProfileCreatedByExecuteCommand() throws Exception {
+        SagaCommandEvent command = compensationCommand("saga-2");
+        when(commandInbox.claim(command, "NUTRITION"))
+                .thenReturn(new SagaCommandInbox.Claim(true, false, null));
+        SagaResponseEvent executed = new SagaResponseEvent();
+        executed.setData(Map.of("profileId", 19L, "created", true));
+        when(commandInbox.findResponse("saga-2:NUTRITION:EXECUTE")).thenReturn("{stored}");
+        when(objectMapper.readValue("{stored}", SagaResponseEvent.class)).thenReturn(executed);
+
+        listener.onCommand(command);
+
+        verify(profileRepository).deleteById(19L);
+        ArgumentCaptor<SagaResponseEvent> responseCaptor = ArgumentCaptor.forClass(SagaResponseEvent.class);
+        verify(objectMapper).writeValueAsString(responseCaptor.capture());
+        assertEquals("ROLLBACK_DONE", responseCaptor.getValue().getStatus());
+        verify(commandInbox).complete(eq(command.getCommandId()), any());
+    }
+
+    @Test
+    void temporalCompensationRetainsPreexistingProfile() throws Exception {
+        SagaCommandEvent command = compensationCommand("saga-3");
+        when(commandInbox.claim(command, "NUTRITION"))
+                .thenReturn(new SagaCommandInbox.Claim(true, false, null));
+        SagaResponseEvent executed = new SagaResponseEvent();
+        executed.setData(Map.of("profileId", 20L, "created", false));
+        when(commandInbox.findResponse("saga-3:NUTRITION:EXECUTE")).thenReturn("{stored}");
+        when(objectMapper.readValue("{stored}", SagaResponseEvent.class)).thenReturn(executed);
+
+        listener.onCommand(command);
+
+        verify(profileRepository, never()).deleteById(any());
+        ArgumentCaptor<SagaResponseEvent> responseCaptor = ArgumentCaptor.forClass(SagaResponseEvent.class);
+        verify(objectMapper).writeValueAsString(responseCaptor.capture());
+        assertEquals("ROLLBACK_DONE", responseCaptor.getValue().getStatus());
+    }
+
+    private SagaCommandEvent compensationCommand(String sagaId) {
+        SagaCommandEvent command = new SagaCommandEvent();
+        command.setEventId("event-rollback");
+        command.setSagaId(sagaId);
+        command.setStep("NUTRITION");
+        command.setStatus("ROLLBACK");
+        command.setCommandId(sagaId + ":NUTRITION:ROLLBACK");
+        command.setOperation("COMPENSATE");
+        command.setEventVersion(1);
+        command.setData(Map.of());
+        return command;
     }
 }
