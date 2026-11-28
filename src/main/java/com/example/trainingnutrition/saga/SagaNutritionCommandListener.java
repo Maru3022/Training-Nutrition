@@ -27,15 +27,21 @@ public class SagaNutritionCommandListener {
     private final KbjuCalculatorService kbjuCalculatorService;
     private final OutboxEventRepository outboxEventRepository;
     private final ObjectMapper objectMapper;
+    private final SagaCommandInbox commandInbox;
 
     @KafkaListener(topics = "saga-nutrition-command", containerFactory = "sagaKafkaListenerContainerFactory",
             groupId = "nutrition-service-saga")
     @Transactional
     public void onCommand(SagaCommandEvent event) {
         log.info("Received saga-nutrition-command: sagaId={}, status={}", event.getSagaId(), event.getStatus());
+        SagaCommandInbox.Claim claim = commandInbox.claim(event, STEP);
+        if (claim.duplicate()) {
+            persistResponse(event.getSagaId(), claim.responsePayload());
+            return;
+        }
 
         if ("ROLLBACK".equals(event.getStatus())) {
-            handleRollback(event);
+            handleRollback(event, claim.temporal());
             return;
         }
 
@@ -50,30 +56,42 @@ public class SagaNutritionCommandListener {
             return;
         }
 
-        UserNutritionProfile profile = profileRepository.findByUserId(userId)
+        java.util.Optional<UserNutritionProfile> existing = profileRepository.findByUserId(userId);
+        boolean created = existing.isEmpty();
+        UserNutritionProfile profile = existing
                 .orElseGet(() -> profileRepository.save(kbjuCalculatorService.buildDefaultProfile(userId)));
 
         Map<String, Object> responseData = new HashMap<>();
         responseData.put("profileId", profile.getId());
-        responseData.put("dailyCalories", profile.getDailyCalories());
-        responseData.put("proteinG", profile.getProteinG());
-        responseData.put("fatG", profile.getFatG());
-        responseData.put("carbsG", profile.getCarbsG());
+        responseData.put("created", created);
 
         publishResponse(event, "SUCCESS", responseData);
     }
 
-    private void handleRollback(SagaCommandEvent event) {
+    private void handleRollback(SagaCommandEvent event, boolean temporal) {
         Map<String, Object> data = event.getData();
         Object profileIdRaw = data != null ? data.get("profileId") : null;
-        if (profileIdRaw != null) {
-            try {
-                Long profileId = Long.valueOf(profileIdRaw.toString());
-                profileRepository.deleteById(profileId);
-                log.info("Nutrition profile {} deleted as compensation for saga {}", profileId, event.getSagaId());
-            } catch (Exception e) {
-                log.warn("Could not delete nutrition profile for rollback of saga {}: {}", event.getSagaId(), e.getMessage());
+        if (temporal) {
+            String executedResponse = commandInbox.findResponse(
+                    event.getSagaId() + ":" + STEP + ":EXECUTE");
+            if (executedResponse != null) {
+                try {
+                    SagaResponseEvent response = objectMapper.readValue(executedResponse, SagaResponseEvent.class);
+                    Map<String, Object> result = response.getData();
+                    Object created = result == null ? null : result.get("created");
+                    profileIdRaw = result == null || !Boolean.TRUE.equals(created)
+                            ? null : result.get("profileId");
+                } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
+                    throw new IllegalStateException("Stored NUTRITION outcome is invalid", e);
+                }
+            } else {
+                profileIdRaw = null;
             }
+        }
+        if (profileIdRaw != null) {
+            Long profileId = Long.valueOf(profileIdRaw.toString());
+            profileRepository.deleteById(profileId);
+            log.info("Nutrition profile {} deleted as compensation for saga {}", profileId, event.getSagaId());
         }
         publishResponse(event, "ROLLBACK_DONE", null);
     }
@@ -86,14 +104,26 @@ public class SagaNutritionCommandListener {
             response.setStep(STEP);
             response.setStatus(status);
             response.setData(data);
+            response.setCommandId(command.getCommandId());
+            response.setOperation(command.getOperation());
+            response.setEventVersion(command.getEventVersion());
+            response.setErrorCode("FAILED".equals(status) ? "COMMAND_REJECTED" : null);
 
-            OutboxEvent outboxEvent = new OutboxEvent();
-            outboxEvent.setTopic("saga-nutrition-response");
-            outboxEvent.setKey(command.getSagaId());
-            outboxEvent.setPayload(objectMapper.writeValueAsString(response));
-            outboxEventRepository.save(outboxEvent);
+            String payload = objectMapper.writeValueAsString(response);
+            persistResponse(command.getSagaId(), payload);
+            if (command.getCommandId() != null) {
+                commandInbox.complete(command.getCommandId(), payload);
+            }
         } catch (Exception e) {
-            log.error("Failed to publish saga-nutrition-response: {}", e.getMessage(), e);
+            throw new IllegalStateException("Failed to persist saga-nutrition-response", e);
         }
+    }
+
+    private void persistResponse(String sagaId, String payload) {
+        OutboxEvent outboxEvent = new OutboxEvent();
+        outboxEvent.setTopic("saga-nutrition-response");
+        outboxEvent.setKey(sagaId);
+        outboxEvent.setPayload(payload);
+        outboxEventRepository.save(outboxEvent);
     }
 }
