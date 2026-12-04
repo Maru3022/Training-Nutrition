@@ -63,8 +63,8 @@
 |---|---|---|---|
 | GET | `/api/v1/advice/{userId}` | `AdviceController` | Персональный совет по питанию на основе дневника приёмов пищи |
 | POST | `/api/v1/training/log` | `TrainingController` | Залогировать тренировку (тип упражнения, длительность) |
-| POST | `/api/v1/meal-logs` | `MealLogController` | Залогировать приём пищи |
-| GET | `/api/v1/meal-logs/{userId}` | `MealLogController` | Список приёмов пищи пользователя |
+| POST | `/api/v1/meal-logs` | `MealLogController` | Создать запись: `foodName` (непустая строка), `calories`, `protein`, `carbs`, `fats` (обязательные неотрицательные значения); `userId` берётся из заголовка `X-User-Id`, время задаётся сервисом |
+| GET | `/api/v1/meal-logs` | `MealLogController` | Список приёмов пищи пользователя из заголовка `X-User-Id` |
 | GET | `/api/v1/tips` | `NutritionTipController` | Список всех советов по питанию (кэшируется в Redis) |
 | POST | `/api/v1/tips` | `NutritionTipController` | Создать совет (dual-write PostgreSQL + Elasticsearch) |
 | GET | `/api/v1/tips/search?term=` | `NutritionTipController` | Полнотекстовый поиск советов по Elasticsearch |
