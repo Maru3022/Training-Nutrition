@@ -16,9 +16,8 @@ public class TrainingService {
             String exerciseType,
             int durationMinutes
     ){
-        log.info("Logging workout for user {}: {} for {} min", userId, exerciseType, durationMinutes);
-
         String message = String.format("User %s finished %d min of %s", userId, durationMinutes, exerciseType);
         kafkaProducerService.sendMessage("training-topic", message);
+        log.info("Workout event queued");
     }
 }

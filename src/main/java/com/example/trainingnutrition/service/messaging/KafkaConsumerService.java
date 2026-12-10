@@ -10,7 +10,7 @@ public class KafkaConsumerService {
 
     @KafkaListener(topics = "nutrition-topic")
     public void consume(Object message) {
-        log.info("Received a message from kafka: {}", message);
+        log.info("Received a message from kafka");
     }
 
 }

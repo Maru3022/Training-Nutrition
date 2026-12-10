@@ -39,7 +39,8 @@ public class OutboxProcessor {
                 Thread.currentThread().interrupt();
                 throw new IllegalStateException("Outbox publishing interrupted", e);
             } catch (Exception e) {
-                log.error("Error sending outbox event {}: {}", event.getId(), e.getMessage());
+                log.error("Error sending outbox event {} (errorType={})",
+                        event.getId(), e.getClass().getSimpleName());
                 event.setStatus(OutboxEvent.Status.FAILED);
                 outboxEventRepository.save(event);
             }

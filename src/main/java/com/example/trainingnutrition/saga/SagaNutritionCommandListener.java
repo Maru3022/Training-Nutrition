@@ -70,9 +70,10 @@ public class SagaNutritionCommandListener {
             try {
                 Long profileId = Long.valueOf(profileIdRaw.toString());
                 profileRepository.deleteById(profileId);
-                log.info("Nutrition profile {} deleted as compensation for saga {}", profileId, event.getSagaId());
+                log.info("Nutrition profile deleted as compensation for saga {}", event.getSagaId());
             } catch (Exception e) {
-                log.warn("Could not delete nutrition profile for rollback of saga {}: {}", event.getSagaId(), e.getMessage());
+                log.warn("Could not delete nutrition profile for rollback of saga {} (errorType={})",
+                        event.getSagaId(), e.getClass().getSimpleName());
             }
         }
         publishResponse(event, "ROLLBACK_DONE", null);
@@ -93,7 +94,8 @@ public class SagaNutritionCommandListener {
             outboxEvent.setPayload(objectMapper.writeValueAsString(response));
             outboxEventRepository.save(outboxEvent);
         } catch (Exception e) {
-            log.error("Failed to publish saga-nutrition-response: {}", e.getMessage(), e);
+            log.error("Failed to publish saga-nutrition-response (errorType={})",
+                    e.getClass().getSimpleName());
         }
     }
 }
