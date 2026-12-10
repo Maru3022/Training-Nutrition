@@ -5,12 +5,10 @@ import com.example.trainingnutrition.service.nutrition.NutritionAdvisor;
 import com.example.trainingnutrition.service.nutrition.TipService;
 import com.example.trainingnutrition.service.tracking.MealLogService;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
 
-@Slf4j
 @Service
 @RequiredArgsConstructor
 public class PersonalizedAdvisorImpl implements NutritionAdvisor {
@@ -25,10 +23,7 @@ public class PersonalizedAdvisorImpl implements NutritionAdvisor {
                 .mapToInt(MealLog::getCalories)
                 .sum();
 
-        log.debug("User {} total calories is {}", userId, totalCalories);
-
         String targetCategory = determineCategory(totalCalories);
-        log.info("Selected category '{}' based on {} kcal", targetCategory, totalCalories);
 
         return tipService.getAllTips().stream()
                 .filter(tip -> tip.getCategory().equalsIgnoreCase(targetCategory))

@@ -2,7 +2,7 @@ name: Security
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, fix/nutrition-meal-log-validation, security/k8s-pod-hardening, security/patch-spring-jackson]
   push:
     branches: [main, security/k8s-pod-hardening]
   schedule:

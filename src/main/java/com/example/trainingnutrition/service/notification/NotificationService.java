@@ -12,7 +12,7 @@ public class NotificationService {
     public void handleNutritionEvent(
             Object message
     ) {
-        log.info("Notification Service received message: {}", message);
+        log.info("Nutrition notification received");
         sendPushNotification("New Nutrition Tip!", message.toString());
     }
 
@@ -20,6 +20,5 @@ public class NotificationService {
             String title,
             String body
     ) {
-        log.info("Push notification sent: {} - {}", title, body);
     }
 }

@@ -38,7 +38,7 @@ public class NutritionSagaConsumer {
         String userId = event.getUserId();
 
         if (nutritionResultRepository.existsByCorrelationId(correlationId)) {
-            log.info("Skipping already processed nutrition calculation: correlationId={}, userId={}", correlationId, userId);
+            log.info("Skipping already processed nutrition calculation: correlationId={}", correlationId);
             ack.acknowledge();
             return;
         }
@@ -60,7 +60,7 @@ public class NutritionSagaConsumer {
             persisted.setCarbohydrates(result.getCarbohydrates());
             nutritionResultRepository.save(persisted);
 
-            log.info("Nutrition calculation completed for userId={}, correlationId={}", userId, correlationId);
+            log.info("Nutrition calculation completed: correlationId={}", correlationId);
 
             NutritionResponseEvent response = new NutritionResponseEvent();
             response.setCorrelationId(correlationId);
@@ -72,12 +72,13 @@ public class NutritionSagaConsumer {
             response.setSuccess(true);
             kafkaProducerService.sendMessage("saga.nutrition.response", response);
         } catch (Exception ex) {
-            log.error("Error processing nutrition calculation event: correlationId={}, userId={}, error={}", correlationId, userId, ex.getMessage(), ex);
+            log.error("Error processing nutrition calculation event: correlationId={}, errorType={}",
+                    correlationId, ex.getClass().getSimpleName());
             NutritionResponseEvent response = new NutritionResponseEvent();
             response.setCorrelationId(correlationId);
             response.setUserId(userId);
             response.setSuccess(false);
-            response.setErrorMessage(ex.getMessage());
+            response.setErrorMessage("Nutrition calculation failed");
             kafkaProducerService.sendMessage("saga.nutrition.response", response);
         } finally {
             ack.acknowledge();

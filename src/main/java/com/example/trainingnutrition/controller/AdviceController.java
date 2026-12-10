@@ -8,7 +8,6 @@ import org.springframework.web.bind.annotation.*;
 @RestController
 @RequestMapping("/api/v1/advice")
 @RequiredArgsConstructor
-@CrossOrigin(origins = "*")
 public class AdviceController {
 
     private final NutritionAdvisor nutritionAdvisor;
