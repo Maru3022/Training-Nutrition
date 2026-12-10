@@ -13,7 +13,6 @@ import java.util.List;
 @RestController
 @RequestMapping("/api/v1/meal-logs")
 @RequiredArgsConstructor
-@CrossOrigin(origins = "*")
 public class MealLogController {
 
     private final MealLogService mealLogService;

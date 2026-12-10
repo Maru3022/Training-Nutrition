@@ -4,7 +4,6 @@ import com.example.trainingnutrition.domain.jpa.MealLog;
 import com.example.trainingnutrition.repository.jpa.MealLogRepository;
 import com.example.trainingnutrition.service.tracking.MealLogService;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
@@ -12,7 +11,6 @@ import java.util.List;
 
 @Service
 @RequiredArgsConstructor
-@Slf4j
 public class MealLogServiceImpl implements MealLogService {
     private final MealLogRepository mealLogRepository;
 
@@ -35,7 +33,6 @@ public class MealLogServiceImpl implements MealLogService {
     public List<MealLog> getLogsByUserId(
             String userId
     ){
-        log.info("Fetching logs for user: {}",  userId);
         return mealLogRepository.findByUserId(userId);
     }
 }
