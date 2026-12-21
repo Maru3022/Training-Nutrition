@@ -5,6 +5,7 @@ import com.example.trainingnutrition.dto.NutritionDTO;
 import com.example.trainingnutrition.repository.jpa.NutritionResultRepository;
 import com.example.trainingnutrition.service.messaging.KafkaProducerService;
 import com.example.trainingnutrition.service.nutrition.NutritionCalculationService;
+import com.example.trainingnutrition.service.nutrition.KbjuCalculatorService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
@@ -20,6 +21,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class NutritionSagaConsumer {
 
     private final NutritionCalculationService calculationService;
+    private final KbjuCalculatorService kbjuCalculatorService;
     private final NutritionResultRepository nutritionResultRepository;
     private final KafkaProducerService kafkaProducerService;
 
@@ -44,12 +46,24 @@ public class NutritionSagaConsumer {
         }
 
         try {
-            NutritionDTO result = calculationService.calculate(
-                    event.getWeight(),
-                    event.getHeight(),
-                    event.getAge(),
-                    event.getActivityLevel()
-            );
+            NutritionDTO result;
+            if (event.getWeight() > 0 && event.getHeight() > 0 && event.getAge() > 0) {
+                result = calculationService.calculate(
+                        event.getWeight(),
+                        event.getHeight(),
+                        event.getAge(),
+                        event.getActivityLevel()
+                );
+            } else {
+                var defaultProfile = kbjuCalculatorService.buildDefaultProfile(userId);
+                result = new NutritionDTO(
+                        defaultProfile.getDailyCalories(),
+                        defaultProfile.getProteinG(),
+                        defaultProfile.getFatG(),
+                        defaultProfile.getCarbsG()
+                );
+                log.info("Nutrition measurements are unavailable; using baseline profile for userId={}", userId);
+            }
 
             NutritionResult persisted = new NutritionResult();
             persisted.setCorrelationId(correlationId);
