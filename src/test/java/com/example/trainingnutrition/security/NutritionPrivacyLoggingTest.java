@@ -6,6 +6,7 @@ import com.example.trainingnutrition.saga.NutritionResponseEvent;
 import com.example.trainingnutrition.saga.NutritionSagaConsumer;
 import com.example.trainingnutrition.service.messaging.KafkaProducerService;
 import com.example.trainingnutrition.service.nutrition.NutritionCalculationService;
+import com.example.trainingnutrition.service.nutrition.KbjuCalculatorService;
 import com.example.trainingnutrition.service.tracking.TrainingService;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.junit.jupiter.api.Test;
@@ -57,7 +58,7 @@ class NutritionPrivacyLoggingTest {
         event.setActivityLevel(1.3);
 
         NutritionSagaConsumer consumer = new NutritionSagaConsumer(
-                calculationService, resultRepository, producer);
+                calculationService, new KbjuCalculatorService(), resultRepository, producer);
         consumer.handleCalculate(
                 new ConsumerRecord<>("nutrition", 0, 1L, "correlation-123", event),
                 mock(Acknowledgment.class));
