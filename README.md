@@ -68,17 +68,19 @@ flowchart LR
 
 Основные endpoints текущей реализации:
 
-| Метод | Endpoint | Назначение |
+| Метод | Endpoint | Назначение / доступ |
 |---|---|---|
-| GET | /api/v1/advice/{userId} | Персональный совет по истории питания |
-| POST | /api/v1/training/log | Записать тренировочную активность |
-| POST | /api/v1/meal-logs | Добавить приём пищи |
-| GET | /api/v1/meal-logs/{userId} | Получить дневник питания |
-| GET | /api/v1/tips | Получить список советов |
-| GET | /api/v1/tips/search?term= | Поиск советов |
-| POST | /api/v1/tips | Создать совет |
-| POST | /api/v1/admin/tips | Административное создание совета |
-| DELETE | /api/v1/admin/tips/{id} | Удалить совет |
+| GET | `/api/v1/advice` | Персональный совет; требуется `X-User-Id` |
+| POST | `/api/v1/training/log` | Записать тренировочную активность; требуется `X-User-Id` |
+| POST | `/api/v1/meal-logs` | Добавить приём пищи; требуется `X-User-Id` |
+| GET | `/api/v1/meal-logs` | Получить дневник текущего пользователя; требуется `X-User-Id` |
+| GET | `/api/v1/tips` | Получить список советов |
+| GET | `/api/v1/tips/search?term=` | Поиск советов |
+| POST | `/api/v1/tips` | Создать совет; требуется `X-User-Role: ADMIN` |
+| POST | `/api/v1/admin/tips` | Admin API: создать совет; требуется `X-User-Role: ADMIN` |
+| DELETE | `/api/v1/admin/tips/{id}` | Удалить совет; требуется `X-User-Role: ADMIN` |
+
+Пользовательские маршруты получают идентификатор из заголовка `X-User-Id`; передавайте его через доверенный API Gateway, а не задавайте произвольным значением от клиента.
 
 <details>
 <summary><strong>OpenAPI и health</strong></summary>
