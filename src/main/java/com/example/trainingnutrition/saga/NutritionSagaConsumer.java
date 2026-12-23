@@ -5,6 +5,7 @@ import com.example.trainingnutrition.dto.NutritionDTO;
 import com.example.trainingnutrition.repository.jpa.NutritionResultRepository;
 import com.example.trainingnutrition.service.messaging.KafkaProducerService;
 import com.example.trainingnutrition.service.nutrition.NutritionCalculationService;
+import com.example.trainingnutrition.service.nutrition.KbjuCalculatorService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
@@ -20,6 +21,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class NutritionSagaConsumer {
 
     private final NutritionCalculationService calculationService;
+    private final KbjuCalculatorService kbjuCalculatorService;
     private final NutritionResultRepository nutritionResultRepository;
     private final KafkaProducerService kafkaProducerService;
 
@@ -38,18 +40,30 @@ public class NutritionSagaConsumer {
         String userId = event.getUserId();
 
         if (nutritionResultRepository.existsByCorrelationId(correlationId)) {
-            log.info("Skipping already processed nutrition calculation: correlationId={}, userId={}", correlationId, userId);
+            log.info("Skipping already processed nutrition calculation: correlationId={}", correlationId);
             ack.acknowledge();
             return;
         }
 
         try {
-            NutritionDTO result = calculationService.calculate(
-                    event.getWeight(),
-                    event.getHeight(),
-                    event.getAge(),
-                    event.getActivityLevel()
-            );
+            NutritionDTO result;
+            if (event.getWeight() > 0 && event.getHeight() > 0 && event.getAge() > 0) {
+                result = calculationService.calculate(
+                        event.getWeight(),
+                        event.getHeight(),
+                        event.getAge(),
+                        event.getActivityLevel()
+                );
+            } else {
+                var defaultProfile = kbjuCalculatorService.buildDefaultProfile(userId);
+                result = new NutritionDTO(
+                        defaultProfile.getDailyCalories(),
+                        defaultProfile.getProteinG(),
+                        defaultProfile.getFatG(),
+                        defaultProfile.getCarbsG()
+                );
+                log.info("Nutrition measurements are unavailable; using baseline profile for userId={}", userId);
+            }
 
             NutritionResult persisted = new NutritionResult();
             persisted.setCorrelationId(correlationId);
@@ -60,7 +74,7 @@ public class NutritionSagaConsumer {
             persisted.setCarbohydrates(result.getCarbohydrates());
             nutritionResultRepository.save(persisted);
 
-            log.info("Nutrition calculation completed for userId={}, correlationId={}", userId, correlationId);
+            log.info("Nutrition calculation completed: correlationId={}", correlationId);
 
             NutritionResponseEvent response = new NutritionResponseEvent();
             response.setCorrelationId(correlationId);
@@ -72,12 +86,13 @@ public class NutritionSagaConsumer {
             response.setSuccess(true);
             kafkaProducerService.sendMessage("saga.nutrition.response", response);
         } catch (Exception ex) {
-            log.error("Error processing nutrition calculation event: correlationId={}, userId={}, error={}", correlationId, userId, ex.getMessage(), ex);
+            log.error("Error processing nutrition calculation event: correlationId={}, errorType={}",
+                    correlationId, ex.getClass().getSimpleName());
             NutritionResponseEvent response = new NutritionResponseEvent();
             response.setCorrelationId(correlationId);
             response.setUserId(userId);
             response.setSuccess(false);
-            response.setErrorMessage(ex.getMessage());
+            response.setErrorMessage("Nutrition calculation failed");
             kafkaProducerService.sendMessage("saga.nutrition.response", response);
         } finally {
             ack.acknowledge();

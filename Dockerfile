@@ -3,21 +3,19 @@ FROM maven:3.9.9-eclipse-temurin-21 AS build
 WORKDIR /app
 COPY pom.xml .
 COPY src ./src
-RUN mvn clean package -DskipTests
+RUN mvn -B -ntp -Dmaven.wagon.http.retryHandler.count=5 -Dmaven.wagon.http.retryHandler.requestSentEnabled=true clean package -DskipTests
 
 # Run stage
 FROM eclipse-temurin:21-jre-alpine
+RUN apk upgrade --no-cache
 WORKDIR /app
 
 # Add security: run as non-root user
-RUN addgroup -S appgroup && adduser -S appuser -G appgroup
+RUN addgroup -S -g 10001 appgroup && adduser -S -u 10001 -G appgroup appuser
 
 # Copy the jar from build stage
-COPY --from=build /app/target/*.jar app.jar
-
-# Set ownership
-RUN chown -R appuser:appgroup /app
-USER appuser
+COPY --chown=10001:10001 --from=build /app/target/*.jar app.jar
+USER 10001:10001
 
 # Expose the default Spring Boot port
 EXPOSE 8083
