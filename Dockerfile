@@ -10,7 +10,7 @@ FROM eclipse-temurin:21-jre-alpine
 WORKDIR /app
 
 # Add security: run as non-root user
-RUN addgroup -S appgroup && adduser -S appuser -G appgroup
+RUN addgroup -S -g 10001 appgroup && adduser -S -D -H -u 10001 -G appgroup appuser
 
 # Copy the jar from build stage
 COPY --from=build /app/target/*.jar app.jar
