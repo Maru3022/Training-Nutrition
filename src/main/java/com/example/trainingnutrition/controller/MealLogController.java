@@ -1,7 +1,9 @@
 package com.example.trainingnutrition.controller;
 
 import com.example.trainingnutrition.domain.jpa.MealLog;
+import com.example.trainingnutrition.dto.MealLogCreateRequest;
 import com.example.trainingnutrition.service.tracking.MealLogService;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
@@ -18,7 +20,15 @@ public class MealLogController {
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    public MealLog createMealLog(@RequestHeader("X-User-Id") String userId, @RequestBody MealLog mealLog) {
+    public MealLog createMealLog(
+            @RequestHeader("X-User-Id") String userId,
+            @Valid @RequestBody MealLogCreateRequest request) {
+        MealLog mealLog = new MealLog();
+        mealLog.setFoodName(request.getFoodName());
+        mealLog.setCalories(request.getCalories());
+        mealLog.setProtein(request.getProtein());
+        mealLog.setCarbs(request.getCarbs());
+        mealLog.setFats(request.getFats());
         mealLog.setUserId(userId);
         return mealLogService.saveLog(mealLog);
     }
