@@ -1,104 +1,135 @@
-# Training Nutrition Service
+<div align="center">
 
-Сервис расчёта питания и трекинга рациона fitness-платформы. Считает КБЖУ по формуле Миффлина — Сан Жеора, хранит дневник приёмов пищи и тренировок, выдаёт персонализированные советы по питанию на основе фактического потребления калорий, а советы по питанию ищет полнотекстовым поиском в Elasticsearch. Участвует в Saga создания пользователя как шаг `NUTRITION`.
+# 🥗 Training Nutrition Service
 
-![Java](https://img.shields.io/badge/Java-21-orange?logo=openjdk)
-![Spring Boot](https://img.shields.io/badge/Spring%20Boot-3.4.2-brightgreen?logo=springboot)
-![Spring Cloud](https://img.shields.io/badge/Spring%20Cloud-2024.0.0-6DB33F?logo=spring)
-![PostgreSQL](https://img.shields.io/badge/PostgreSQL-Flyway-336791?logo=postgresql)
-![Elasticsearch](https://img.shields.io/badge/Elasticsearch-full--text%20search-005571?logo=elasticsearch)
-![Kafka](https://img.shields.io/badge/Apache%20Kafka-spring--kafka-black?logo=apachekafka)
+**Рацион, КБЖУ и персонализированные советы по питанию.**
+
+[FitFlow overview](https://github.com/Maru3022/project-hub) · [GitHub Actions](https://github.com/Maru3022/Training-Nutrition/actions)
+
+![Java 21](https://img.shields.io/badge/Java-21-orange?logo=openjdk)
+![Spring Boot](https://img.shields.io/badge/Spring%20Boot-3.4.2-6DB33F?logo=springboot)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-Flyway-4169E1?logo=postgresql)
+![Elasticsearch](https://img.shields.io/badge/Elasticsearch-search-005571?logo=elasticsearch)
+![Kafka](https://img.shields.io/badge/Kafka-events-231F20?logo=apachekafka)
 ![Redis](https://img.shields.io/badge/Redis-cache-DC382D?logo=redis)
-![OpenAPI](https://img.shields.io/badge/OpenAPI-springdoc-6BA539?logo=swagger)
 
-## Что делает сервис
+</div>
 
-- Рассчитывает суточную норму калорий и БЖУ по формуле BMR Миффлина — Сан Жеора с поправкой на уровень активности (`NutritionCalculationService`), исходя из веса, роста, возраста и `activityLevel` пользователя.
-- Ведёт дневник тренировок и приёмов пищи (`/api/v1/training/log`, `/api/v1/meal-logs`) с привязкой к `userId`.
-- Генерирует персональный совет по питанию (`/api/v1/advice/{userId}`): суммирует калории из дневника пользователя за все записи, относит его к категории `CUTTING`/`MAINTENANCE`/`BULKING` и подбирает подходящий совет.
-- Хранит советы по питанию одновременно в PostgreSQL (источник правды) и Elasticsearch (полнотекстовый поиск по `title`/`content`), синхронизируя запись и удаление в обоих хранилищах в рамках одного сервисного метода.
-- Участвует в Saga создания пользователя как шаг `NUTRITION`: слушает `saga-nutrition-command`, создаёт (или находит существующий) профиль и отвечает оркестратору через Transactional Outbox; поддерживает компенсацию через удаление профиля.
-- Параллельно поддерживает второй, независимый saga-путь (`saga.nutrition.calculate` → `NutritionSagaConsumer`), который выполняет полноценный расчёт по формуле, а не дефолтный профиль — см. предупреждение ниже.
+---
 
+## 🎯 Назначение
 
-## Архитектура
+Training Nutrition отвечает за питание пользователя: рассчитывает ориентиры калорий и макронутриентов, хранит записи о приёмах пищи и тренировках, подбирает советы по истории дневника и предоставляет поиск по базе советов.
 
-```text
-+------------------+      saga-nutrition-command       +---------------------------+
-|  Saga-Orchestrator|----------------------------------->| Training-Nutrition (8083) |
-+------------------+      saga-nutrition-response        |                            |
-        ^             <----------- (Outbox) -------------|  SagaNutritionCommand-     |
-        |                                                 |  Listener / NutritionSaga- |
-        |             saga.nutrition.calculate            |  Consumer                  |
-        +------------------------------------------------>|                            |
-                       saga.nutrition.response             +-------+-----------+-------+
-                       <------------------------------             |           |
-                                                                    v           v
-   Client ---> /api/v1/training/log -----------------------> PostgreSQL   Redis (кэш
-   Client ---> /api/v1/meal-logs ---------------------------> (Flyway,     Spring Cache
-   Client ---> /api/v1/advice/{userId} ----------------------> JPA)         для tips)
-   Client ---> /api/v1/tips, /api/v1/tips/search ------------------------> Elasticsearch
-                                                                            (nutrition_tips)
-   Admin --->  /api/v1/admin/tips (create/delete) ---> dual-write: PostgreSQL + Elasticsearch
-                                                         + Kafka событие в nutrition-topic
+Сервис также участвует в Saga создания пользователя как шаг **NUTRITION**.
+
+## 🧭 Быстрая навигация
+
+- [Возможности](#-возможности)
+- [Архитектура](#-архитектура)
+- [API](#-api)
+- [Интеграции и данные](#-интеграции-и-данные)
+- [Запуск](#-локальный-запуск)
+- [Экосистема](#-экосистема-fitflow)
+
+## 🚀 Возможности
+
+| Возможность | Назначение |
+|---|---|
+| Расчёт КБЖУ | Базовая оценка суточной калорийности и БЖУ по формуле Миффлина — Сан Жеора с учётом активности |
+| Дневник питания | Создание и просмотр записей о приёмах пищи |
+| Журнал тренировок | Приём записей о тренировочной активности |
+| Советы | Подбор рекомендаций на основе записей пользователя |
+| Поиск | Полнотекстовый поиск советов через Elasticsearch |
+| Saga | Идемпотентная обработка шага NUTRITION и ответ через Outbox |
+
+## 🗺 Архитектура
+
+```mermaid
+flowchart LR
+    Client[Клиент / Gateway] --> API[Nutrition Service]
+    API --> DB[(PostgreSQL)]
+    API --> Redis[(Redis)]
+    API <--> ES[(Elasticsearch)]
+    API <--> Kafka{{Kafka}}
+    Saga[Saga Orchestrator] -->|nutrition command| Kafka
+    Kafka --> API
+    API -->|response via Outbox| Kafka
 ```
 
-## Архитектурные решения
+### Потоки данных
 
-### 1. Dual-write в PostgreSQL и Elasticsearch с явной синхронизацией в сервисном слое
+- PostgreSQL хранит основные записи и конфигурацию схемы через Flyway.
+- Elasticsearch обслуживает поиск по советам; операции создания и удаления поддерживают синхронизацию двух хранилищ на уровне сервиса.
+- Redis применяется для кэширования.
+- Kafka используется для доменных событий и команд/ответов Saga.
 
-`DefaultTipServiceImpl.save()` сначала сохраняет совет в PostgreSQL через JPA (источник правды, `@Transactional`), затем строит `NutritionTipDocument` и индексирует его в Elasticsearch, и только после этого публикует Kafka-событие в `nutrition-topic` о появлении нового совета. Поиск (`searchTips`) идёт исключительно по Elasticsearch (`findByTitleContainingOrContentContaining`), а листинг всех советов — по PostgreSQL с кэшированием через `@Cacheable("tips")`/`@CacheEvict`. Это сознательный компромисс CQRS-style: запись остаётся консистентной относительно реляционной БД, а скорость полнотекстового поиска обеспечивает отдельный индекс, при этом нет распределённой транзакции между Postgres и Elasticsearch — окно рассинхронизации существует, но ограничено временем одного HTTP-запроса.
+## 🔌 API
 
-### 2. Saga-шаг с идемпотентностью и Transactional Outbox (тот же паттерн, что и в Notification-сервисе)
+Основные endpoints текущей реализации:
 
-`NutritionSagaConsumer` (топик `saga.nutrition.calculate`) проверяет `existsByCorrelationId` перед расчётом, чтобы повторная доставка Kafka-сообщения не создала дублирующую запись `NutritionResult`. Ответ оркестратору (`saga-nutrition-response` / `saga.nutrition.response`) не пишется в Kafka напрямую — `SagaNutritionCommandListener` сохраняет `OutboxEvent` в той же транзакции, что и изменение `UserNutritionProfile`, а фоновый `OutboxProcessor` асинхронно публикует событие, исключая dual-write между БД и брокером.
+| Метод | Endpoint | Назначение / доступ |
+|---|---|---|
+| GET | `/api/v1/advice` | Персональный совет; требуется `X-User-Id` |
+| POST | `/api/v1/training/log` | Записать тренировочную активность; требуется `X-User-Id` |
+| POST | `/api/v1/meal-logs` | Добавить приём пищи; требуется `X-User-Id` |
+| GET | `/api/v1/meal-logs` | Получить дневник текущего пользователя; требуется `X-User-Id` |
+| GET | `/api/v1/tips` | Получить список советов |
+| GET | `/api/v1/tips/search?term=` | Поиск советов |
+| POST | `/api/v1/tips` | Создать совет; требуется `X-User-Role: ADMIN` |
+| POST | `/api/v1/admin/tips` | Admin API: создать совет; требуется `X-User-Role: ADMIN` |
+| DELETE | `/api/v1/admin/tips/{id}` | Удалить совет; требуется `X-User-Role: ADMIN` |
 
-### 3. Персонализация совета на основе истории, а не статичного контента
+Пользовательские маршруты получают идентификатор из заголовка `X-User-Id`; передавайте его через доверенный API Gateway, а не задавайте произвольным значением от клиента.
 
-`PersonalizedAdvisorImpl` не отдаёт случайный совет: он подтягивает все `MealLog` пользователя, суммирует калории, относит результат к одной из трёх диетических категорий (`CUTTING` < 1800 ккал, `MAINTENANCE` < 2600 ккал, `BULKING` ≥ 2600 ккал) и ищет среди сохранённых советов первый, у которого совпадает категория. Логика простая (линейный поиск по списку, без ML), но она реально завязана на фактическое поведение пользователя, а не на статичном шаблоне — это стоит подчеркнуть отдельно от заглушки в saga-пути выше.
+<details>
+<summary><strong>OpenAPI и health</strong></summary>
 
-## API-эндпоинты
-
-| Метод | Путь | Контроллер | Описание |
-|---|---|---|---|
-| GET | `/api/v1/advice/{userId}` | `AdviceController` | Персональный совет по питанию на основе дневника приёмов пищи |
-| POST | `/api/v1/training/log` | `TrainingController` | Залогировать тренировку (тип упражнения, длительность) |
-| POST | `/api/v1/meal-logs` | `MealLogController` | Залогировать приём пищи |
-| GET | `/api/v1/meal-logs/{userId}` | `MealLogController` | Список приёмов пищи пользователя |
-| GET | `/api/v1/tips` | `NutritionTipController` | Список всех советов по питанию (кэшируется в Redis) |
-| POST | `/api/v1/tips` | `NutritionTipController` | Создать совет (dual-write PostgreSQL + Elasticsearch) |
-| GET | `/api/v1/tips/search?term=` | `NutritionTipController` | Полнотекстовый поиск советов по Elasticsearch |
-| POST | `/api/v1/admin/tips` | `AdminTipController` | Административное создание совета |
-| DELETE | `/api/v1/admin/tips/{id}` | `AdminTipController` | Удаление совета (PostgreSQL + Elasticsearch) |
-
-Документация OpenAPI/Swagger доступна на `/swagger-ui.html` (springdoc), спецификация — на `/api-docs`.
-
-## Технологический стек
-
-| Категория | Технологии |
+| Endpoint | Назначение |
 |---|---|
-| Язык / платформа | Java 21, Spring Boot 3.4.2, Spring Cloud 2024.0.0 |
-| Данные | PostgreSQL + Flyway, Elasticsearch (Spring Data Elasticsearch), Redis (Spring Cache) |
+| /swagger-ui.html | Swagger UI |
+| /api-docs | OpenAPI specification |
+| /actuator/health | Health check |
+
+</details>
+
+## 🧩 Интеграции и данные
+
+### Участие в Saga
+
+Nutrition Service получает команду на расчёт питания, обрабатывает её идемпотентно и отправляет результат оркестратору через Transactional Outbox. Повторная доставка сообщения должна быть безопасной.
+
+### Технологический стек
+
+| Слой | Технологии |
+|---|---|
+| Runtime | Java 21, Spring Boot 3.4.2, Spring Cloud 2024.0.0 |
+| Persistence | PostgreSQL, Spring Data JPA, Flyway |
+| Search | Elasticsearch |
+| Cache | Redis |
 | Messaging | Apache Kafka, Spring Kafka |
-| Service discovery | Netflix Eureka Client |
-| API | Spring Web + WebFlux, Bean Validation, springdoc-openapi (Swagger UI) |
-| Тестирование | JUnit 5, Mockito, Spring Kafka Test, H2 |
-| CI/CD | GitHub Actions: тесты, Trivy (FS + image), сборка и публикация образа в GHCR, условный деплой в Kubernetes по наличию `KUBE_CONFIG` |
-| Контейнеризация | Docker (multi-stage build, `eclipse-temurin:21-jre-alpine`, non-root, `HEALTHCHECK`) |
-| Деплой | Kubernetes-манифесты (`k8s/deployment.yaml`, `k8s/service.yaml`) |
+| Discovery | Netflix Eureka Client |
+| API | Spring Web / WebFlux, Bean Validation, springdoc-openapi |
+| Tests | JUnit 5, Mockito, Spring Kafka Test, H2 |
+| Delivery | Docker, Kubernetes manifests, GitHub Actions |
 
-## Локальный запуск
+## ⚡ Локальный запуск
 
-### Зависимости
+### Требования
 
-JDK 21+, Maven Wrapper, PostgreSQL, Redis, Elasticsearch, Kafka, Eureka Server (опционально).
+- JDK 21+
+- PostgreSQL
+- Redis
+- Elasticsearch
+- Kafka
+- Eureka Server — если используется регистрация в Service Discovery
 
 ### Переменные окружения
 
-```bash
+```dotenv
 SPRING_DATASOURCE_URL=jdbc:postgresql://localhost:5432/nutrition_db
 SPRING_DATASOURCE_USERNAME=myuser
-SPRING_DATASOURCE_PASSWORD=mypassword
+SPRING_DATASOURCE_PASSWORD=
 SPRING_DATA_REDIS_HOST=localhost
 SPRING_DATA_REDIS_PORT=6379
 SPRING_ELASTICSEARCH_URIS=http://localhost:9200
@@ -106,23 +137,40 @@ SPRING_KAFKA_BOOTSTRAP_SERVERS=localhost:9092
 EUREKA_CLIENT_SERVICEURL_DEFAULTZONE=http://localhost:8761/eureka/
 ```
 
-### Сборка и тесты
+### Собрать и протестировать
 
 ```bash
 ./mvnw clean verify
 ```
 
-### Запуск
+### Запустить
 
 ```bash
 ./mvnw spring-boot:run
 ```
 
-Сервис поднимется на `localhost:8083`. Swagger UI — `/swagger-ui.html`, health — `/actuator/health`.
+Сервис использует порт **8083** по текущей конфигурации документации.
 
-## Связанные репозитории
+| Компонент | URL |
+|---|---|
+| API | http://localhost:8083 |
+| Swagger UI | http://localhost:8083/swagger-ui.html |
+| Health | http://localhost:8083/actuator/health |
 
-- [Saga-Orchestrator](https://github.com/Maru3022/Saga-Orchestrator) — оркестратор саги создания пользователя, источник команд `saga-nutrition-command`
-- [Training_Notification](https://github.com/Maru3022/Training_Notification) — соседний шаг саги, доставка уведомлений
-- [Trains-Service](https://github.com/Maru3022/Trains-Service) — источник данных о тренировках
-- [Eureka-server](https://github.com/Maru3022/Eureka-server) — service discovery для всей платформы
+## 🔗 Экосистема FitFlow
+
+| Репозиторий | Роль |
+|---|---|
+| [project-hub](https://github.com/Maru3022/project-hub) | Архитектура платформы |
+| [API_Gateway](https://github.com/Maru3022/API_Gateway) | HTTP-маршрутизация |
+| [Eureka-server](https://github.com/Maru3022/Eureka-server) | Service discovery |
+| [Saga-Orchestrator](https://github.com/Maru3022/Saga-Orchestrator) | Оркестрация регистрации |
+| [Training-Servive](https://github.com/Maru3022/Training-Servive) | Тренировки и кабинеты |
+| [Trains-Service](https://github.com/Maru3022/Trains-Service) | Прогресс и статистика |
+| [Training_Notification](https://github.com/Maru3022/Training_Notification) | Уведомления |
+| [Recommendation-Service](https://github.com/Maru3022/Recommendation-Service) | Персональная лента |
+| [fitflow-local](https://github.com/Maru3022/fitflow-local) | Локальный запуск всей системы |
+
+---
+
+<p align="center"><sub>Nutrition Service · дневник → расчёты → советы → поиск</sub></p>
