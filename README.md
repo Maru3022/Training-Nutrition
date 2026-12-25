@@ -72,7 +72,7 @@ flowchart LR
 |---|---|---|
 | GET | `/api/v1/advice` | Персональный совет; требуется `X-User-Id` |
 | POST | `/api/v1/training/log` | Записать тренировочную активность; требуется `X-User-Id` |
-| POST | `/api/v1/meal-logs` | Создать запись: `foodName` не пустой; `calories`, `protein`, `carbs`, `fats` обязательны и неотрицательны; `userId` берётся из `X-User-Id` |
+| POST | `/api/v1/meal-logs` | Добавить приём пищи; требуется `X-User-Id` |
 | GET | `/api/v1/meal-logs` | Получить дневник текущего пользователя; требуется `X-User-Id` |
 | GET | `/api/v1/tips` | Получить список советов |
 | GET | `/api/v1/tips/search?term=` | Поиск советов |
