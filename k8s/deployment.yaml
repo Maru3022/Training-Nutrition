@@ -14,6 +14,7 @@ spec:
       labels:
         app: nutrition-service
     spec:
+      automountServiceAccountToken: false
       securityContext:
         runAsNonRoot: true
         runAsUser: 10001
@@ -86,3 +87,35 @@ spec:
         - name: tmp
           emptyDir:
             sizeLimit: 64Mi
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: nutrition-service-ingress
+  namespace: default
+spec:
+  podSelector:
+    matchLabels:
+      app: nutrition-service
+  policyTypes:
+    - Ingress
+  ingress:
+    # Application traffic is accepted only from API Gateway.
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: fitness-platform
+          podSelector:
+            matchLabels:
+              app: api-gateway
+      ports:
+        - protocol: TCP
+          port: 8083
+    # Prometheus may scrape the service metrics endpoint.
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: monitoring
+      ports:
+        - protocol: TCP
+          port: 8083
