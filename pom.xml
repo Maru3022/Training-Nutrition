@@ -27,6 +27,7 @@
         <spring-cloud.version>2025.1.6</spring-cloud.version>
         <postgresql.version>42.7.12</postgresql.version>
         <spring-kafka.version>4.1.4</spring-kafka.version>
+        <testcontainers.version>2.0.5</testcontainers.version>
     </properties>
 
     <dependencyManagement>
@@ -63,7 +64,6 @@
                 <artifactId>httpcore5-h2</artifactId>
                 <version>5.4.4</version>
             </dependency>
-        </dependencies>
             <dependency>
                 <groupId>org.bouncycastle</groupId>
                 <artifactId>bcprov-jdk18on</artifactId>
@@ -79,6 +79,7 @@
                 <artifactId>bcutil-jdk18on</artifactId>
                 <version>1.87</version>
             </dependency>
+        </dependencies>
     </dependencyManagement>
 
     <dependencies>
@@ -137,7 +138,8 @@
         </dependency>
         <dependency>
             <groupId>org.postgresql</groupId>
-            <artifactId>postgresql</artifactId>
+            <artifactId>testcontainers-postgresql</artifactId>
+            <version>${testcontainers.version}</version>
             <scope>runtime</scope>
         </dependency>
 
@@ -164,7 +166,8 @@
         </dependency>
         <dependency>
             <groupId>org.testcontainers</groupId>
-            <artifactId>junit-jupiter</artifactId>
+            <artifactId>testcontainers-junit-jupiter</artifactId>
+            <version>${testcontainers.version}</version>
             <scope>test</scope>
         </dependency>
         <dependency>
