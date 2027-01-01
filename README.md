@@ -103,7 +103,7 @@ Nutrition Service получает команду на расчёт питани
 
 | Слой | Технологии |
 |---|---|
-| Runtime | Java 21, Spring Boot 3.4.2, Spring Cloud 2024.0.0 |
+| Runtime | Java 21, Spring Boot 4.1.4, Spring Cloud 2025.1.6 |
 | Persistence | PostgreSQL, Spring Data JPA, Flyway |
 | Search | Elasticsearch |
 | Cache | Redis |
@@ -174,3 +174,14 @@ EUREKA_CLIENT_SERVICEURL_DEFAULTZONE=http://localhost:8761/eureka/
 ---
 
 <p align="center"><sub>Nutrition Service · дневник → расчёты → советы → поиск</sub></p>
+
+
+## Текущая конфигурация сборки
+
+| Параметр | Версия в текущем `main` |
+|---|---|
+| Java | 21 |
+| Spring Boot | 4.1.4 |
+| Spring Cloud | 2025.1.6 |
+
+Источник истины для этих значений — `pom.xml` текущей ветки. Интеграционный runtime FitFlow может закреплять отдельный проверенный commit сервиса в `fitflow-local/runtime-manifest.json`; такой pin не меняет версию default branch этого репозитория.
