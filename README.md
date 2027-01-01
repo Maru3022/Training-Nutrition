@@ -7,7 +7,7 @@
 [FitFlow overview](https://github.com/Maru3022/project-hub) · [GitHub Actions](https://github.com/Maru3022/Training-Nutrition/actions)
 
 ![Java 21](https://img.shields.io/badge/Java-21-orange?logo=openjdk)
-![Spring Boot](https://img.shields.io/badge/Spring%20Boot-3.4.2-6DB33F?logo=springboot)
+![Spring Boot](https://img.shields.io/badge/Spring%20Boot-4.1.4-6DB33F?logo=springboot)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-Flyway-4169E1?logo=postgresql)
 ![Elasticsearch](https://img.shields.io/badge/Elasticsearch-search-005571?logo=elasticsearch)
 ![Kafka](https://img.shields.io/badge/Kafka-events-231F20?logo=apachekafka)
